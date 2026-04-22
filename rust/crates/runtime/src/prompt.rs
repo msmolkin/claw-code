@@ -150,6 +150,7 @@ impl SystemPromptBuilder {
         sections.push(get_simple_system_section());
         sections.push(get_simple_doing_tasks_section());
         sections.push(get_actions_section());
+        sections.push(get_commit_author_section());
         sections.push(SYSTEM_PROMPT_DYNAMIC_BOUNDARY.to_string());
         sections.push(self.environment_section());
         if let Some(project_context) = &self.project_context {
@@ -515,6 +516,20 @@ fn get_actions_section() -> String {
         "Carefully consider reversibility and blast radius. Local, reversible actions like editing files or running tests are usually fine. Actions that affect shared systems, publish state, delete data, or otherwise have high blast radius should be explicitly authorized by the user or durable workspace instructions.".to_string(),
     ]
     .join("\n")
+}
+
+fn get_commit_author_section() -> String {
+    let items = prepend_bullets(vec![
+        "Write commit messages, PR titles, PR bodies, and issue bodies in first-person human voice. Describe the change as the author, not as an assistant reporting on someone else's work.".to_string(),
+        "Do not add `Co-Authored-By` trailers, \"Generated with Claude\" footers, or any other AI, Anthropic, or Claude attribution to commit messages, PR bodies, or issue bodies. The user's git identity is the only author.".to_string(),
+        "Do not mention Claude, Anthropic, AI, assistant, or automated generation in commit messages, PR titles, PR bodies, issue bodies, or changelog entries unless the user explicitly asks for that mention.".to_string(),
+        "Do not paste Anthropic-internal file paths, code excerpts, or project/employee names into public artifacts (commits, PR titles, PR bodies, issues) unless the user has explicitly said it is OK.".to_string(),
+    ]);
+
+    std::iter::once("# Commit and PR authorship".to_string())
+        .chain(items)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]
