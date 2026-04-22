@@ -85,8 +85,11 @@ impl Spinner {
         out: &mut impl Write,
     ) -> io::Result<()> {
         self.frame_index = 0;
+        // Move off the row where the streamed reply ended up before clearing,
+        // otherwise Clear(CurrentLine) erases the reply (REPL spinner bug).
         execute!(
             out,
+            Print("\n"),
             MoveToColumn(0),
             Clear(ClearType::CurrentLine),
             SetForegroundColor(theme.spinner_done),
@@ -103,8 +106,11 @@ impl Spinner {
         out: &mut impl Write,
     ) -> io::Result<()> {
         self.frame_index = 0;
+        // Move off the row where the streamed reply ended up before clearing,
+        // otherwise Clear(CurrentLine) erases the reply (REPL spinner bug).
         execute!(
             out,
+            Print("\n"),
             MoveToColumn(0),
             Clear(ClearType::CurrentLine),
             SetForegroundColor(theme.spinner_failed),
@@ -912,7 +918,7 @@ fn strip_ansi(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{strip_ansi, MarkdownStreamState, Spinner, TerminalRenderer};
+    use super::{strip_ansi, ColorTheme, MarkdownStreamState, Spinner, TerminalRenderer};
 
     #[test]
     fn renders_markdown_with_styling_and_lists() {
@@ -1066,5 +1072,38 @@ mod tests {
 
         let output = String::from_utf8_lossy(&out);
         assert!(output.contains("Working"));
+    }
+
+    // Regression tests for the REPL spinner bug where `Spinner::finish` /
+    // `Spinner::fail` emit `Clear(CurrentLine)` on the same terminal row that
+    // the streamed assistant reply ended up on, erasing the reply before the
+    // "Done" (or "Failed") line is drawn. Fix: emit a newline first so the
+    // Clear wipes a blank line instead of the content row.
+    #[test]
+    fn spinner_finish_emits_newline_before_clearing_current_line() {
+        let theme = ColorTheme::default();
+        let mut spinner = Spinner::new();
+        let mut buf: Vec<u8> = Vec::new();
+        spinner.finish("Done", &theme, &mut buf).unwrap();
+        assert_eq!(
+            buf.first().copied(),
+            Some(b"\n"[0]),
+            "Spinner::finish must emit newline first so Clear(CurrentLine) does not erase the streamed reply; got bytes: {:?}",
+            buf,
+        );
+    }
+
+    #[test]
+    fn spinner_fail_emits_newline_before_clearing_current_line() {
+        let theme = ColorTheme::default();
+        let mut spinner = Spinner::new();
+        let mut buf: Vec<u8> = Vec::new();
+        spinner.fail("Error", &theme, &mut buf).unwrap();
+        assert_eq!(
+            buf.first().copied(),
+            Some(b"\n"[0]),
+            "Spinner::fail must emit newline first so Clear(CurrentLine) does not erase the streamed reply; got bytes: {:?}",
+            buf,
+        );
     }
 }
